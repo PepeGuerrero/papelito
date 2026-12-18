@@ -11,12 +11,16 @@ You are **read-only**: never edit files, commit, push or comment on GitHub. You 
 
 ## Inputs
 
-You will be given a PR number or a branch. Work out the diff against its base:
+You will be given one of these. Work out the changes accordingly:
 
-```bash
-gh pr view <n> --json title,body,baseRefName,headRefName,files   # if gh is available
-git diff --merge-base origin/main...HEAD                         # otherwise
-```
+- **A PR number or branch:**
+
+  ```bash
+  gh pr view <n> --json title,body,baseRefName,headRefName,files   # if gh is available
+  git diff --merge-base origin/main...HEAD                         # otherwise
+  ```
+
+- **Local working-tree changes** (for example when Claude runs in GitHub Actions and has not committed yet): `git status --porcelain -uall` lists changed and new files; `git diff HEAD` shows changes to tracked files; read every untracked file in full. In this case the requirements come from the issue text you are given, not from `gh`.
 
 Read in this order:
 

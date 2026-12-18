@@ -1,13 +1,16 @@
 name: Claude
 
-# Claude implements issues and answers review comments when the repository
+# Claude implements issues and answers review feedback when the repository
 # owner mentions @claude. It runs as the Claude GitHub App, so its commits and
 # PRs have their own identity and the owner can approve them.
 # Docs: https://code.claude.com/docs/en/github-actions
+#
+# Never set `show_full_output: true` or re-run this workflow with debug logging:
+# logs are public and would include full tool output.
 
 on:
   issues:
-    types: [opened, assigned]
+    types: [opened]
   issue_comment:
     types: [created]
   pull_request_review_comment:
@@ -18,16 +21,10 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  # One run at a time per issue/PR; queue instead of cancelling work in progress.
-  group: claude-${{ github.event.issue.number || github.event.pull_request.number }}
-  cancel-in-progress: false
-
 jobs:
   claude:
     # Only the repository owner can trigger Claude (the action also requires
-    # write access). Keeps outsiders from spending the subscription or steering
-    # Claude with crafted issues.
+    # write access and that the triggering text was written by the actor).
     if: |
       github.actor == github.repository_owner && (
         (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude')) ||
@@ -35,21 +32,41 @@ jobs:
         (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude')) ||
         (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')))
       )
+    # Job-level, so runs skipped by `if` never take a place in the group.
+    concurrency:
+      group: claude-${{ github.event.issue.number || github.event.pull_request.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # Writes go through the Claude app token (OIDC). The workflow token only
+    # needs to read; it is also visible to Claude, so it gets nothing more.
     permissions:
-      contents: write
-      pull-requests: write
-      issues: write
-      id-token: write # GitHub App authentication
-      actions: read # read CI results on PRs
+      contents: read
+      issues: read
+      pull-requests: read
+      actions: read
+      id-token: write
     env:
       NEXT_TELEMETRY_DISABLED: "1"
+      # Remove Anthropic/cloud/Actions secrets (incl. CLAUDE_CODE_OAUTH_TOKEN)
+      # from the environment of every command Claude runs, and isolate
+      # subprocesses. This also switches to a strict allowlist (no auto mode).
+      CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
           persist-credentials: false
+
+      # Same step the action runs for untrusted users: bubblewrap for
+      # PID-namespace isolation of Claude's subprocesses.
+      - name: Install subprocess isolation dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends bubblewrap socat
+          if [ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
 
       # Toolchain so Claude can run lint, typecheck, tests and build.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -57,7 +74,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      # --ignore-scripts: on PR events the checkout is PR code; no lifecycle
+      # script may run before Claude starts.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
 
       - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
@@ -65,11 +84,14 @@ jobs:
           # Commits created through the GitHub API, signed by the app
           # (required by the "Main protection" ruleset).
           use_commit_signing: true
-          # Only the owner's and Claude's own comments reach the prompt, so
-          # comments from other users can't inject instructions.
-          include_comments_by_actor: "PepeGuerrero,claude[bot]"
+          # Only the owner's and Claude's own comments reach the prompt.
+          include_comments_by_actor: "${{ github.repository_owner }},claude[bot]"
+          # Scopes the app token to contents, PRs, issues and actions (no workflows).
           additional_permissions: |
             actions: read
+          # Strict allowlist. No `gh issue view` / `gh pr view` / `gh api`: they
+          # return comments from any user and would bypass the comment filter.
           claude_args: |
             --max-turns 80
-            --allowedTools "Bash(pnpm install:*),Bash(pnpm lint:*),Bash(pnpm typecheck:*),Bash(pnpm format:*),Bash(pnpm run:*),Bash(pnpm test:*),Bash(pnpm build:*),Bash(pnpm exec prisma:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr create:*),Bash(gh pr comment:*)"
+            --allowedTools "Read,Glob,Grep,Edit,MultiEdit,Write,Agent,Task,TodoWrite,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(pnpm format:*),Bash(pnpm lint:*),Bash(pnpm typecheck:*),Bash(pnpm run --if-present test:*),Bash(pnpm test:*),Bash(pnpm build:*),Bash(gh pr create:*)"
+            --disallowedTools "Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh api:*),Bash(pnpm install:*),Bash(pnpm add:*),WebFetch,WebSearch"
