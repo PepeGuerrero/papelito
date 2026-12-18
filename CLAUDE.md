@@ -49,6 +49,18 @@ Security and privacy requirements are in **`docs/security.md`**. Read it before 
 - An organizer reaches only their own draws and never sees assignments except through the explicit, audited reveal.
 - Participant tokens: ≥128-bit random, stored hashed, never logged.
 
+## Working from GitHub (`@claude` in Actions)
+
+When you run in GitHub Actions on an issue:
+
+1. Read the issue, its acceptance criteria and any decision noted in its comments. If something blocks the work (for example a `decision needed` label without a decision), ask in your comment and stop.
+2. Work on the branch the action created; keep the change scoped to that issue.
+3. Run `pnpm format`, `pnpm lint`, `pnpm typecheck`, `pnpm run --if-present test` and `pnpm build`, and fix what fails.
+4. Run the `code-reviewer` and `security-reviewer` agents on your changes and fix the findings as described below.
+5. **Open the pull request yourself** with `gh pr create`: Conventional Commits title, body starting with `Closes #N`, then what, why, how to test, and a summary of both reviews. Do not just post a link for someone else to create it.
+
+When you run on a pull request comment or review, address the feedback on the existing branch and reply with what changed.
+
 ## Review workflow
 
 Every PR is reviewed by two agents in `.claude/agents/` before human review:
