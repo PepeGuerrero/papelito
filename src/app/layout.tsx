@@ -5,7 +5,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Papelito",
-  description: "Organize your Secret Santa for free.",
+  description: "Organiza tu amigo invisible gratis.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
