@@ -4,6 +4,9 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Daily audit to catch advisories published between pushes.
+  schedule:
+    - cron: "17 5 * * *"
 
 # Least privilege: CI only needs to read the code.
 permissions:
@@ -11,14 +14,16 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Only cancel superseded PR runs; every commit on main keeps its CI result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   NEXT_TELEMETRY_DISABLED: "1"
 
 jobs:
   checks:
-    name: Lint, typecheck, format, build
+    name: Lint, typecheck, format, test, build
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -38,7 +43,8 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test --if-present
+      # --if-present before the script name so it isn't forwarded to the test runner.
+      - run: pnpm run --if-present test
       - run: pnpm build
 
   audit:

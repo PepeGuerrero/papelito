@@ -1,3 +1,9 @@
 ignoredBuiltDependencies:
   - sharp
   - unrs-resolver
+
+# Supply-chain hardening (docs/security.md, invariant 28):
+# only install versions published at least 7 days ago (in minutes),
+minimumReleaseAge: 10080
+# and fail instead of silently skipping when a dependency wants to run build scripts.
+strictDepBuilds: true
