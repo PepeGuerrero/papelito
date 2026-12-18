@@ -22,6 +22,7 @@ The Next.js version is recent: read the bundled docs in `node_modules/next/dist/
 pnpm dev            # dev server
 pnpm lint           # ESLint
 pnpm typecheck      # next typegen + tsc
+pnpm test           # Vitest, single run (pnpm test:watch for watch mode)
 pnpm format         # Prettier
 pnpm build          # production build
 ```
@@ -40,6 +41,7 @@ pnpm build          # production build
 - Prefer server components; add `"use client"` only where interactivity requires it.
 - Validate all input on the server with zod. Use explicit Prisma `select`s; never pass whole database objects to client components.
 - Domain logic (draw algorithm, token handling, authorization checks) lives in plain TypeScript modules with unit tests, independent of React and Next.js.
+- Tests live next to the code as `*.test.ts(x)` under `src/`. They run in Node by default; component tests add `// @vitest-environment jsdom` at the top. Async Server Components can't be unit-tested with Vitest: cover them with Playwright.
 
 ## Security
 
